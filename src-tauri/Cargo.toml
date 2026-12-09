@@ -1,0 +1,38 @@
+[package]
+name = "wirechat"
+version = "0.1.0"
+authors = ["Louis Travaux", "Léo Portet", "Yan Arresseguet", "Pacôme Texier"]
+description = "A peer to peer messaging client using WireGuard."
+license = "LGPL-2.0-only"
+repository = "https://github.com/loouis-t/WireChat"
+edition = "2024"
+
+[lib]
+name = "wirechat_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+onetun = { path = "../../onetun", default-features = false }
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "sync", "time", "fs", "net"] }
+tokio-util = { version = "0.7", features = ["rt"] }
+futures-util = { version = "0.3", default-features = false, features = ["alloc"] }
+axum = "0.8"
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
+sqlx = { version = "0.8", default-features = false, features = ["runtime-tokio", "sqlite", "macros", "migrate", "chrono"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+chrono = { version = "0.4", features = ["serde"] }
+base64 = "0.22"
+rand = "0.8"
+thiserror = "2"
+anyhow = "1"
+log = "0.4"
+env_logger = "0.11"
+
+[dev-dependencies]
+tempfile = "3"
+wirechat-server = { path = "../server" }
