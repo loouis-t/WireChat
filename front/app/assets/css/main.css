@@ -1,0 +1,16 @@
+@import "tailwindcss";
+@import "@nuxt/ui";
+
+@theme static {
+  --color-coral-50: #fff3f1;
+  --color-coral-100: #ffe5e2;
+  --color-coral-200: #ffcfcb;
+  --color-coral-300: #ffafaa;
+  --color-coral-400: #fa7c76;
+  --color-coral-500: #ee625d;
+  --color-coral-600: #d3413c;
+  --color-coral-700: #af3330;
+  --color-coral-800: #902d2c;
+  --color-coral-900: #782a2a;
+  --color-coral-950: #411212;
+}

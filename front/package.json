@@ -1,46 +1,26 @@
 {
-  "name": "front",
-  "version": "0.0.0",
+  "name": "wirechat-front",
+  "version": "0.1.0",
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "concurrently \"cd ../ && cargo run\" \"vite\"",
-    "build": "run-p type-check \"build-only {@}\" --",
-    "preview": "vite preview",
-    "build-only": "vite build",
-    "type-check": "vue-tsc --build",
-    "lint": "eslint . --fix",
-    "format": "prettier --write src/"
+    "dev": "nuxt dev",
+    "generate": "nuxt generate",
+    "typecheck": "nuxt typecheck"
   },
   "dependencies": {
-    "@fortawesome/fontawesome-free": "^6.7.2",
-    "@fortawesome/fontawesome-svg-core": "^6.7.2",
-    "@fortawesome/free-brands-svg-icons": "^6.7.2",
-    "@fortawesome/free-regular-svg-icons": "^6.7.2",
-    "@fortawesome/free-solid-svg-icons": "^6.7.2",
-    "axios": "^1.9.0",
-    "dayjs": "^1.11.13",
-    "qrcode.vue": "^3.6.0",
-    "vue": "^3.5.13",
-    "vue-qrcode-reader": "^5.7.1",
-    "vue-router": "^4.5.0"
+    "@iconify-json/lucide": "^1.2.165",
+    "@nuxt/ui": "^4.13.1",
+    "@tauri-apps/api": "^2.13.0",
+    "nuxt": "^4.7.1",
+    "qrcode.vue": "^3.11.1",
+    "tailwindcss": "^4.3.5",
+    "vue-qrcode-reader": "^5.7.3",
+    "zxing-wasm": "1.1.3"
   },
   "devDependencies": {
-    "@tsconfig/node22": "^22.0.1",
-    "@types/node": "^22.13.14",
-    "@vitejs/plugin-vue": "^5.2.3",
-    "@vue/eslint-config-prettier": "^10.2.0",
-    "@vue/eslint-config-typescript": "^14.5.0",
-    "@vue/tsconfig": "^0.7.0",
-    "concurrently": "^9.1.2",
-    "eslint": "^9.22.0",
-    "eslint-plugin-vue": "~10.0.0",
-    "jiti": "^2.4.2",
-    "npm-run-all2": "^7.0.2",
-    "prettier": "3.5.3",
-    "typescript": "~5.8.0",
-    "vite": "^6.2.4",
-    "vite-plugin-vue-devtools": "^7.7.2",
-    "vue-tsc": "^2.2.8"
+    "@types/node": "^22.20.7",
+    "typescript": "~5.9.3",
+    "vue-tsc": "^3.4.1"
   }
 }

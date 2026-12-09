@@ -1,0 +1,17 @@
+{
+  "name": "wirechat",
+  "private": true,
+  "packageManager": "bun@1.4.5",
+  "workspaces": [
+    "front"
+  ],
+  "scripts": {
+    "dev": "tauri dev",
+    "build": "tauri build",
+    "tauri": "tauri",
+    "test": "cargo test --workspace"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2.13.0"
+  }
+}
