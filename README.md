@@ -30,9 +30,9 @@
 
 ## Install
 
-Download the installer for your platform from the [Releases](https://github.com/loouis-t/WireChat/releases) page: macOS (Apple Silicon and Intel) and Linux.
+Download the installer for your platform from the [Releases](https://github.com/loouis-t/WireChat/releases) page: macOS (Apple Silicon) and Linux.
 
-> The macOS builds are not signed or notarized yet. On first launch, right-click the app and choose **Open**, or allow it in *System Settings → Privacy & Security*.
+> The macOS builds are not notarized yet, so Gatekeeper blocks the first launch. Remove the quarantine flag once after installing: `xattr -cr /Applications/WireChat.app`. On macOS versions that still offer it, **Open Anyway** in *System Settings → Privacy & Security* works too.
 
 ## Getting started
 
@@ -93,13 +93,13 @@ cargo run -p wirechat-server --release
 docker build -f server/Dockerfile -t wirechat-server .
 ```
 
-**Deploying on Coolify** (or any Docker host): create a Dockerfile application on this repository with `server/Dockerfile`, expose HTTP port `49369` behind a domain (TLS comes from the proxy), add a **UDP port mapping `49369:49369/udp`** and open that port in the host firewall. Then enter `https://your-domain` as the coordination server in the app settings; the STUN address is derived from it (**Serveur STUN** overrides it). Verify from outside that the reported port is the real one: if Docker's userland proxy handles the UDP flow, the source address is wrong and the service needs host networking.
+**Deploying on Coolify** (or any Docker host): create a Dockerfile application on this repository with base directory `/` and Dockerfile location `/server/Dockerfile` (the build needs the repository root as its context), expose HTTP port `49369` behind a domain (TLS comes from the proxy), add a **UDP port mapping `49369:49369/udp`** and open that port in the host firewall. Then enter `https://your-domain` as the coordination server in the app settings; the STUN address is derived from it (**Serveur STUN** overrides it). Verify from outside that the reported port is the real one: if Docker's userland proxy handles the UDP flow, the source address is wrong and the service needs host networking.
 
 Limits: this is hole punching, not a relay. It fails through a symmetric NAT or most carrier-grade NATs, where the port changes for every destination. Those cases need an open port, an IPv6 address or a TURN relay, which is not implemented.
 
 ## Development
 
-Prerequisites: Rust (stable), [Bun](https://bun.sh), Node.js 22+ (Nuxt's CLI runs on it unless you use `bun --bun`), and [Tauri's system dependencies](https://tauri.app/start/prerequisites/). The onetun fork must sit next to this repository:
+Prerequisites: Rust (stable), [Bun](https://bun.sh), Node.js 26 (Nuxt's CLI runs on it unless you use `bun --bun`), and [Tauri's system dependencies](https://tauri.app/start/prerequisites/). The onetun fork must sit next to this repository:
 
 ```sh
 git clone -b wirechat https://github.com/loouis-t/onetun ../onetun
@@ -139,7 +139,7 @@ cd src-tauri && bunx tauri icon icon.svg
 ## Continuous integration and releases
 
 - **CI** (`.github/workflows/ci.yml`) runs on every push and pull request: formatting, clippy, tests and the front type check.
-- **Releases** (`.github/workflows/release.yml`): pushing a tag such as `v0.1.0` builds the macOS (Apple Silicon and Intel) and Linux installers and attaches them to a draft release.
+- **Releases** (`.github/workflows/release.yml`): pushing a tag such as `v0.1.0` builds the macOS (Apple Silicon) and Linux installers and attaches them to a draft release.
 
 Both workflows check out the onetun fork from `loouis-t/onetun`, branch `wirechat`, so the changes it carries must be pushed there.
 
