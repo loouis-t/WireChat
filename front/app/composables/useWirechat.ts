@@ -96,7 +96,6 @@ export function useWirechat() {
 
   const setEndpoint = (peerKey: string, endpoint: string) =>
     updatePeer('set_endpoint', { peerKey, endpoint })
-  const refreshEndpoint = (peerKey: string) => updatePeer('refresh_endpoint', { peerKey })
 
   const parseInvite = (text: string) => call<Invite>('parse_invite', { text })
   const myInvite = (peerKey?: string) => call<string>('my_invite', { peerKey })
@@ -122,7 +121,6 @@ export function useWirechat() {
     addPeer,
     removePeer,
     setEndpoint,
-    refreshEndpoint,
     parseInvite,
     myInvite,
     start

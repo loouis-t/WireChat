@@ -1,5 +1,5 @@
 <script setup lang="ts">
-const { current, messages, send, removePeer, refreshEndpoint, setEndpoint, profile } =
+const { current, messages, send, removePeer, setEndpoint } =
   useWirechat()
 const { share } = useDialogs()
 
@@ -19,12 +19,6 @@ const items = computed(() =>
 
 const menu = computed(() => [
   [
-    {
-      label: 'Chercher l’adresse sur le serveur',
-      icon: 'i-lucide-refresh-cw',
-      disabled: !profile.value?.coordinator_url,
-      onSelect: () => refreshEndpoint(current.value!.public_key)
-    },
     {
       label: 'Envoyer ma configuration',
       icon: 'i-lucide-qr-code',
@@ -123,7 +117,12 @@ const meta = (message: { metadata?: unknown }) =>
     </template>
 
     <template #footer>
-      <UChatPrompt v-model="draft" placeholder="Écrire un message…" @submit="submit">
+      <UChatPrompt
+        v-model="draft"
+        placeholder="Écrire un message…"
+        class="mx-4 mb-4 w-auto sm:mx-6 sm:mb-6"
+        @submit="submit"
+      >
         <UChatPromptSubmit />
       </UChatPrompt>
     </template>

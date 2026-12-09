@@ -65,11 +65,6 @@ pub async fn set_endpoint(engine: Shared<'_>, peer_key: String, endpoint: String
 }
 
 #[tauri::command]
-pub async fn refresh_endpoint(engine: Shared<'_>, peer_key: String) -> Result<Peer> {
-    engine.refresh_endpoint(&peer_key).await
-}
-
-#[tauri::command]
 pub async fn my_invite(engine: Shared<'_>, peer_key: Option<String>) -> Result<String> {
     engine.my_invite(peer_key.as_deref()).await
 }

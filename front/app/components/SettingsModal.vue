@@ -80,7 +80,7 @@ async function regenerate() {
                 </UInput>
               </UFormField>
               <UFormField label="Serveur de coordination" name="coordinator_url" help="Détecte votre IP publique et sert de serveur STUN.">
-                <UInput v-model="state.coordinator_url" class="w-full" placeholder="http://serveur:49369" />
+                <UInput v-model="state.coordinator_url" class="w-full" placeholder="wirechat.example.org" />
               </UFormField>
               <UFormField label="Serveur STUN" name="stun_server" help="Vide : le serveur de coordination, port UDP 49369. Sert à traverser les box sans ouvrir de port.">
                 <UInput v-model="state.stun_server" class="w-full" placeholder="serveur:49369" />

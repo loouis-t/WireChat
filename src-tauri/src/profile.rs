@@ -4,6 +4,7 @@ use std::path::{Path, PathBuf};
 use base64::{Engine, engine::general_purpose::STANDARD};
 use onetun::config::{PublicKey, StaticSecret};
 use rand::Rng;
+use reqwest::Url;
 use serde::{Deserialize, Serialize};
 use tokio::io::AsyncWriteExt;
 
@@ -43,6 +44,18 @@ impl Default for Profile {
             coordinator_url: String::new(),
             stun_server: String::new(),
         }
+    }
+}
+
+impl Profile {
+    pub fn coordinator(&self) -> Option<Url> {
+        let address = self.coordinator_url.trim();
+        let address = match address {
+            "" => return None,
+            address if address.contains("://") => address.to_string(),
+            address => format!("https://{address}"),
+        };
+        Url::parse(&address).ok()
     }
 }
 
@@ -142,4 +155,32 @@ fn private_file() -> tokio::fs::OpenOptions {
     #[cfg(unix)]
     options.mode(0o600);
     options
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Profile;
+
+    fn host_of(address: &str) -> Option<String> {
+        let profile = Profile {
+            coordinator_url: address.to_string(),
+            ..Profile::default()
+        };
+        profile
+            .coordinator()
+            .map(|url| format!("{}://{}", url.scheme(), url.host_str().unwrap_or_default()))
+    }
+
+    #[test]
+    fn coordinator_defaults_to_https() {
+        assert_eq!(
+            host_of("wirechat.example.org").as_deref(),
+            Some("https://wirechat.example.org")
+        );
+        assert_eq!(
+            host_of(" http://10.0.0.1:49369/ ").as_deref(),
+            Some("http://10.0.0.1")
+        );
+        assert_eq!(host_of("  "), None);
+    }
 }

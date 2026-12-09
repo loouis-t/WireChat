@@ -56,7 +56,6 @@ pub fn run() {
             commands::add_peer,
             commands::remove_peer,
             commands::set_endpoint,
-            commands::refresh_endpoint,
             commands::my_invite,
             commands::parse_invite,
         ])

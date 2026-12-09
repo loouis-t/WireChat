@@ -141,12 +141,6 @@ impl Engine {
         Ok(peer)
     }
 
-    pub async fn refresh_endpoint(&self, public_key: &str) -> Result<Peer> {
-        let profile = self.stored.read().await.profile.clone();
-        let endpoint = coordinator::endpoint_of(&self.remote, &profile, public_key).await?;
-        self.set_endpoint(public_key, &endpoint).await
-    }
-
     pub async fn send(&self, peer_key: &str, content: &str) -> Result<Message> {
         let content = db::clean_content(content)?;
         let peer = db::peer(&self.db, peer_key).await?;

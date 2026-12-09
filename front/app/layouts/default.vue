@@ -76,6 +76,7 @@ const menu = computed(() => [
               :description="profile?.interface_ip"
               :avatar="{ icon: 'i-lucide-circle-user-round' }"
               size="sm"
+              class="text-left"
             />
             <template #trailing>
               <UIcon name="i-lucide-chevrons-up-down" class="ml-auto size-4 text-muted" />

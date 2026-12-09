@@ -3,14 +3,14 @@ const { conversations, selected, unread, select } = useWirechat()
 </script>
 
 <template>
-  <div class="flex flex-col">
+  <div class="flex flex-col gap-1">
     <UButton
       v-for="conversation in conversations"
       :key="conversation.public_key"
       block
       color="neutral"
       :variant="conversation.public_key === selected ? 'soft' : 'ghost'"
-      class="h-auto justify-start gap-3 rounded-none px-4 py-3 text-left"
+      class="h-auto justify-start gap-3 rounded-lg px-3 py-3 text-left"
       @click="select(conversation.public_key)"
     >
       <UAvatar :alt="conversation.name" size="md" />
