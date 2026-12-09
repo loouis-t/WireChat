@@ -1,73 +1,158 @@
-# WireChat
+<p align="center">
+  <img src="src-tauri/icons/128x128@2x.png" alt="WireChat" width="128" height="128">
+</p>
 
-WireChat is a secure chat application that uses WireGuard for encrypted communication.
+<h1 align="center">WireChat</h1>
+
+<p align="center">
+  Peer-to-peer messaging where every conversation travels through its own WireGuard tunnel.<br>
+  A native desktop app: no VPN interface, no admin rights, no account, no central server holding your messages.
+</p>
+
+<p align="center">
+  <a href="https://github.com/loouis-t/WireChat/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/loouis-t/WireChat/actions/workflows/ci.yml/badge.svg"></a>
+  <img alt="Platforms" src="https://img.shields.io/badge/platforms-macOS%20%7C%20Linux-lightgrey">
+  <img alt="Rust" src="https://img.shields.io/badge/rust-stable-orange">
+  <img alt="License" src="https://img.shields.io/badge/license-LGPL--2.0--only-blue">
+</p>
+
+---
 
 ## Features
-- **Secure Communication**: All messages are encrypted using WireGuard.
-- **WebSocket Support**: Real-time messaging between front and back using WebSockets.
-- **API**: Simple HTTP API for sending and receiving messages between peers' backends.
-- **Vue.js Frontend**: A lightweight frontend built with Vue.js for easy interaction.
 
-## Getting Started
-### Prerequisites
-- Rust (latest stable version)
-- Node.js and npm (for the frontend)
-```
-cd front
-npm install
-```
-- libsqlite3-dev (for SQLite database support)
-```
-sudo apt install libsqlite3-dev
-```
-- diesel_cli (to initialize the database)
-```
-cargo install diesel_cli --no-default-features --features sqlite
-diesel migration run --database-url=.db.sqlite 
-```
-or
-```
-diesel migration redo --database-url=.db.sqlite
-```
+- **End-to-end encrypted by construction**: each contact is a dedicated WireGuard peer. Messages never leave the tunnel, and the sender of a message is the contact whose tunnel carried it, never a field inside the message.
+- **Userland WireGuard**: [boringtun](https://github.com/cloudflare/boringtun) and a userspace TCP/IP stack ([onetun](https://github.com/aramperes/onetun), forked). Nothing to install, nothing to configure on the system.
+- **Zero configuration**: a random WireGuard address and a key pair are generated on first launch; your public address is detected for you.
+- **Works behind most home routers**: STUN-based hole punching with a tiny self-hostable server, and tunnels that follow a contact whose address changes.
+- **Reliable delivery**: messages are queued per contact, sent in order, retried with backoff and deduplicated on the receiving side. Nothing is lost if the contact is offline.
+- **Pairing by QR code, file or text**: a WireGuard `[Peer]` configuration is the only thing two people exchange.
+- **Native and light**: [Tauri 2](https://tauri.app) (Rust) with a [Nuxt 4](https://nuxt.com) + [Nuxt UI](https://ui.nuxt.com) front, light and dark themes, French interface.
 
-### Installation
-1. Clone the repository:
-   ```bash
-    git clone https://github.com/loouis-t/WireChat.git
-    cd WireChat/front
-    ```
-2. Build the Application:
-   ```bash
-    npm run dev
-    ```
+## Install
 
-## Architecture
+Download the installer for your platform from the [Releases](https://github.com/loouis-t/WireChat/releases) page: macOS (Apple Silicon and Intel) and Linux.
+
+> The macOS builds are not signed or notarized yet. On first launch, right-click the app and choose **Open**, or allow it in *System Settings → Privacy & Security*.
+
+## Getting started
+
+1. Open the app and pick a nickname in the profile menu (bottom left → **Paramètres**). Everything else is automatic.
+2. Open **Partager ma configuration** and show the QR code (or send the text) to your contact.
+3. Your contact imports it in **Nouveau contact** (QR scan, file or paste). The app then displays *their* configuration, made for your pairing.
+4. Scan it on your side: the exchange is complete and you can chat.
+
+A configuration is single use. It carries a UDP port reserved for one contact, so handing the same one to several people makes them compete for it.
+
+## How it works
 
 ```
-WireChat/
-├── front/
-│   ├── pkg/
-│   ├── public/
-│   ├── src/
-│   │   ├── assets/
-│   │   ├── components/
-│   │   ├── router/
-│   │   ├── views/
-│   │   ├── App.vue
-│   │   ├── main.ts
-│   ├── index.html
-│
-├── migrations/
-│
-├── pkg/
-│
-├── src/
-│   ├── client/
-│   ├── database/
-│   ├── server/
-│   ├── wireguard/
-│   ├── main.rs
-│
-├── Cargo.toml
+  Nuxt UI ──invoke / events──▶ Engine ──▶ SQLite
+                                 │
+                                 ├─ one Tunnel per contact (own UDP port, own WireGuard peer)
+                                 │    ├─ courier : ordered queue, POST /receive through the tunnel
+                                 │    └─ inbox   : axum server fed by the tunnel's remote port forward
+                                 └─ coordination server (optional): STUN + public address
+```
+
+- **Transport**: HTTP over the tunnel. The local side talks to a forwarded loopback port, the remote side is served by a per-contact `axum` inbox bound to `127.0.0.1` only. The app exposes nothing on your network.
+- **Identity**: the private key is generated on first launch, never leaves the Rust side and lives in `profile.json` in the app data directory (created with mode `0600`). **Paramètres → Options avancées → Régénérer mon identité** replaces the key and the address; your contacts must then import your new configuration.
+- **Addressing**: the WireGuard address is drawn at random in `10.0.0.0/8` and only has to differ from your contacts'. The address you advertise comes, in order, from your explicit setting, the address a STUN server observed for that very tunnel socket, the coordination server's `/whoami`, then your global IPv6.
+- **Delivery**: every message has a random identifier. The courier of a tunnel delivers messages one at a time, in order, retrying with exponential backoff until the contact acknowledges; the inbox ignores identifiers it has already stored, so a retry never duplicates a message.
+- **Roaming**: a tunnel answers the last authenticated source address, so a contact whose IP or port changed finds its way back as soon as it sends a packet.
+- **Storage**: SQLite through `sqlx`, migrations embedded in the binary. Everything is async on `tokio`.
+
+### Security model
+
+| | |
+| --- | --- |
+| Confidentiality and integrity | WireGuard (Noise IK, ChaCha20-Poly1305). Only a contact holding the key you imported can talk to you. |
+| Authentication of the sender | Implicit: the tunnel's peer key. Messages carry no identity of their own. |
+| What the coordination server sees | The IP and port of anyone querying it, and nothing else. It never sees a message, a key or a contact list. |
+| Metadata | Contacts see your public address; there is no relay hiding it. |
+| Webview | A strict Content Security Policy, and every IPC command lives in the Rust process. |
+
+This is a student project, not an audited secure messenger: treat it accordingly.
+
+## NAT traversal and the coordination server
+
+Two contacts behind home routers cannot normally reach each other without opening ports. `server/` is a small, stateless, optional service that makes it work in most cases:
+
+- **STUN (UDP 49369)** tells a client the public `ip:port` its packets come from. Each tunnel asks from its own WireGuard socket, so the address it learns is the one the NAT gave to that very socket. That address goes into the configuration you share, and the tunnel refreshes it every 20 seconds, which also keeps the NAT mapping alive. Both contacts then send to each other at the same time, which opens the way through most cone NATs.
+- **HTTP (TCP 49369)**: `GET /whoami` returns the caller's public IP (fallback when STUN is unreachable). If `WG_INTERFACE` is set, `POST /get_endpoint` answers "which endpoint does this public key have right now?" from `wg show`; that needs `wg` and the interface, so run the binary on the WireGuard host rather than in the container (it refuses to start otherwise).
+
+Abuse protection needs no shared secret: each caller (an IPv6 /64 counts as one) is limited to 60 requests a minute, bodies are capped at 1 KB, and a request coming from a private or loopback address (a reverse proxy) is attributed to the last `X-Forwarded-For` hop.
+
+| Variable | Default | |
+| --- | --- | --- |
+| `BIND_ADDRESS` | `0.0.0.0:49369` | HTTP |
+| `STUN_BIND` | `[::]:49369`, else `0.0.0.0:49369` | UDP |
+| `WG_INTERFACE` | unset | enables `/get_endpoint` |
+
+```sh
+cargo run -p wirechat-server --release
+docker build -f server/Dockerfile -t wirechat-server .
+```
+
+**Deploying on Coolify** (or any Docker host): create a Dockerfile application on this repository with `server/Dockerfile`, expose HTTP port `49369` behind a domain (TLS comes from the proxy), add a **UDP port mapping `49369:49369/udp`** and open that port in the host firewall. Then enter `https://your-domain` as the coordination server in the app settings; the STUN address is derived from it (**Serveur STUN** overrides it). Verify from outside that the reported port is the real one: if Docker's userland proxy handles the UDP flow, the source address is wrong and the service needs host networking.
+
+Limits: this is hole punching, not a relay. It fails through a symmetric NAT or most carrier-grade NATs, where the port changes for every destination. Those cases need an open port, an IPv6 address or a TURN relay, which is not implemented.
+
+## Development
+
+Prerequisites: Rust (stable), [Bun](https://bun.sh), Node.js 22+ (Nuxt's CLI runs on it unless you use `bun --bun`), and [Tauri's system dependencies](https://tauri.app/start/prerequisites/). The onetun fork must sit next to this repository:
+
+```sh
+git clone -b master-remote-argument-logic https://github.com/loouis-t/onetun ../onetun
+bun install
+bun run dev        # the app, with hot reload
+bun run build      # installers in target/release/bundle
+bun run test       # cargo test --workspace
+```
+
+Useful checks before sending a change:
+
+```sh
+cargo fmt --all --check
+cargo clippy --workspace --all-targets -- -D warnings
+bun run --cwd front typecheck
+```
+
+The test suite includes end-to-end tests where two engines exchange messages through real WireGuard tunnels over the loopback interface (IPv4, IPv6 and mixed), covering queueing, retries, endpoint changes, address roaming, reply invitations, STUN-advertised addresses and deduplication, plus unit tests for the invitation format, the STUN codec (against RFC 5769) and the server.
+
+### Project layout
 
 ```
+front/       Nuxt app: pages, components, a composable talking to Tauri
+src-tauri/   Rust app: engine, tunnels, courier, inbox, database, Tauri commands, e2e tests
+server/      Coordination server: STUN, /whoami, rate limiting; Dockerfile
+.github/     CI and release workflows
+```
+
+### Icon
+
+The app icon is [src-tauri/icon.svg](src-tauri/icon.svg): two facing message bubbles, one solid and one outlined, in the coral that is also the primary colour of the interface. To regenerate every platform size:
+
+```sh
+cd src-tauri && bunx tauri icon icon.svg
+```
+
+## Continuous integration and releases
+
+- **CI** (`.github/workflows/ci.yml`) runs on every push and pull request: formatting, clippy, tests and the front type check.
+- **Releases** (`.github/workflows/release.yml`): pushing a tag such as `v0.1.0` builds the macOS (Apple Silicon and Intel) and Linux installers and attaches them to a draft release.
+
+Both workflows check out the onetun fork from `loouis-t/onetun`, branch `master-remote-argument-logic`, so the changes it carries must be pushed there.
+
+## Roadmap
+
+- TURN relay for symmetric NAT and carrier-grade NAT.
+- Code signing and notarization for macOS.
+- Typed errors, per-contact tunnel status in the interface and persisted unread counters.
+
+## Credits
+
+Built by Louis Travaux, Léo Portet, Yan Arresseguet and Pacôme Texier, on top of [onetun](https://github.com/aramperes/onetun) by Aram Peres, [boringtun](https://github.com/cloudflare/boringtun), [smoltcp](https://github.com/smoltcp-rs/smoltcp), [Tauri](https://tauri.app) and [Nuxt UI](https://ui.nuxt.com).
+
+## License
+
+LGPL-2.0-only, as declared in the crate manifests.

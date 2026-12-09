@@ -1,0 +1,63 @@
+name: ci
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+
+env:
+  ONETUN_REPOSITORY: loouis-t/onetun
+  ONETUN_REF: master-remote-argument-logic
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: wirechat
+
+      - uses: actions/checkout@v4
+        with:
+          repository: ${{ env.ONETUN_REPOSITORY }}
+          ref: ${{ env.ONETUN_REF }}
+          path: onetun
+
+      - name: Install Linux dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy, rustfmt
+
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: wirechat
+
+      - run: bun install --frozen-lockfile
+        working-directory: wirechat
+
+      - run: bun run --cwd front generate
+        working-directory: wirechat
+
+      - run: bun run --cwd front typecheck
+        working-directory: wirechat
+
+      - run: cargo fmt --check -p wirechat -p wirechat-server
+        working-directory: wirechat
+
+      - run: cargo clippy --workspace --all-targets -- -D warnings
+        working-directory: wirechat
+
+      - run: cargo test --workspace
+        working-directory: wirechat
