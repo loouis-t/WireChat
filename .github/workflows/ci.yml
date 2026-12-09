@@ -7,7 +7,7 @@ on:
 
 env:
   ONETUN_REPOSITORY: loouis-t/onetun
-  ONETUN_REF: master-remote-argument-logic
+  ONETUN_REF: wirechat
 
 concurrency:
   group: ci-${{ github.ref }}

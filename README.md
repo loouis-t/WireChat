@@ -102,7 +102,7 @@ Limits: this is hole punching, not a relay. It fails through a symmetric NAT or 
 Prerequisites: Rust (stable), [Bun](https://bun.sh), Node.js 22+ (Nuxt's CLI runs on it unless you use `bun --bun`), and [Tauri's system dependencies](https://tauri.app/start/prerequisites/). The onetun fork must sit next to this repository:
 
 ```sh
-git clone -b master-remote-argument-logic https://github.com/loouis-t/onetun ../onetun
+git clone -b wirechat https://github.com/loouis-t/onetun ../onetun
 bun install
 bun run dev        # the app, with hot reload
 bun run build      # installers in target/release/bundle
@@ -141,7 +141,7 @@ cd src-tauri && bunx tauri icon icon.svg
 - **CI** (`.github/workflows/ci.yml`) runs on every push and pull request: formatting, clippy, tests and the front type check.
 - **Releases** (`.github/workflows/release.yml`): pushing a tag such as `v0.1.0` builds the macOS (Apple Silicon and Intel) and Linux installers and attaches them to a draft release.
 
-Both workflows check out the onetun fork from `loouis-t/onetun`, branch `master-remote-argument-logic`, so the changes it carries must be pushed there.
+Both workflows check out the onetun fork from `loouis-t/onetun`, branch `wirechat`, so the changes it carries must be pushed there.
 
 ## Roadmap
 

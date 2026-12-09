@@ -9,7 +9,7 @@ permissions:
 
 env:
   ONETUN_REPOSITORY: loouis-t/onetun
-  ONETUN_REF: master-remote-argument-logic
+  ONETUN_REF: wirechat
 
 jobs:
   release:
