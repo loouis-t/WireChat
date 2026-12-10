@@ -18,6 +18,7 @@ use tokio::sync::RwLock;
 use tower::limit::ConcurrencyLimitLayer;
 
 use limiter::Limiter;
+use wirechat_server::rendezvous::{self, Store};
 use wirechat_server::stun;
 
 const REFRESH_PERIOD: Duration = Duration::from_secs(10);
@@ -29,6 +30,7 @@ const MAX_IN_FLIGHT: usize = 512;
 #[derive(Default)]
 struct Shared {
     endpoints: RwLock<HashMap<String, String>>,
+    rendezvous: Arc<Store>,
     limiter: Limiter,
 }
 
@@ -110,6 +112,7 @@ async fn prune_forever(shared: AppState) {
     loop {
         ticker.tick().await;
         shared.limiter.prune();
+        shared.rendezvous.prune();
     }
 }
 
@@ -167,6 +170,7 @@ fn router(shared: AppState, lookups: bool) -> Router {
         routes
     };
     routes
+        .merge(rendezvous::routes(shared.rendezvous.clone()))
         .layer(middleware::from_fn_with_state(shared.clone(), identify))
         .layer(DefaultBodyLimit::max(MAX_BODY))
         .layer(ConcurrencyLimitLayer::new(MAX_IN_FLIGHT))
@@ -277,5 +281,23 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(oversized.status().as_u16(), 413);
+    }
+
+    #[tokio::test]
+    async fn the_rendezvous_accepts_a_batch_that_the_other_routes_would_refuse() {
+        let url = serve().await;
+        let publish: Vec<_> = (0..40)
+            .map(|index| serde_json::json!({ "id": format!("{index:032x}"), "blob": "x".repeat(400) }))
+            .collect();
+        let client = reqwest::Client::new();
+        let stored = client
+            .post(format!("{url}/rendezvous"))
+            .json(&serde_json::json!({ "publish": publish, "fetch": [format!("{:032x}", 7)] }))
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(stored.status().as_u16(), 200);
+        let found: serde_json::Value = stored.json().await.unwrap();
+        assert_eq!(found["found"].as_array().unwrap().len(), 1);
     }
 }

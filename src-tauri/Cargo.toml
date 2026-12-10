@@ -27,6 +27,10 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 chrono = { version = "0.4", features = ["serde"] }
 base64 = "0.22"
+chacha20poly1305 = "0.10"
+hkdf = "0.12"
+sha2 = "0.10"
+wirechat-server = { path = "../server" }
 rand = "0.8"
 thiserror = "2"
 anyhow = "1"
@@ -35,4 +39,3 @@ env_logger = "0.11"
 
 [dev-dependencies]
 tempfile = "3"
-wirechat-server = { path = "../server" }

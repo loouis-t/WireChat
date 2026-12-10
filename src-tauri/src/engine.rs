@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::sync::{Arc, Weak};
 use std::time::Duration;
 
 use tokio::time::timeout;
@@ -10,6 +10,7 @@ use futures_util::future::join_all;
 use reqwest::Client;
 use sqlx::SqlitePool;
 use tokio::sync::{Mutex, RwLock, broadcast};
+use wirechat_server::rendezvous::{Entry, Exchange};
 
 use crate::address;
 use crate::coordinator;
@@ -19,11 +20,13 @@ use crate::error::{Error, Result};
 use crate::inbox::Inbox;
 use crate::invite::{Invite, endpoint_port, join_host_port, validate_endpoint};
 use crate::profile::{Profile, ProfileView, Stored};
+use crate::rendezvous::Channel;
 use crate::tunnel::{self, Tunnel};
 
 const EVENT_CAPACITY: usize = 256;
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(15);
 const MAPPING_WAIT: Duration = Duration::from_secs(3);
+const MEETING_PERIOD: Duration = Duration::from_secs(20);
 
 type Tunnels = HashMap<String, Tunnel>;
 
@@ -32,6 +35,7 @@ pub struct Engine {
     db: SqlitePool,
     stored: RwLock<Stored>,
     tunnels: Mutex<Tunnels>,
+    sightings: Mutex<HashMap<String, u64>>,
     events: broadcast::Sender<Message>,
     local: Client,
     remote: Client,
@@ -45,6 +49,7 @@ impl Engine {
             db: db::connect(&dir.join("wirechat.sqlite")).await?,
             stored: RwLock::new(Stored::load_or_create(dir).await?),
             tunnels: Mutex::default(),
+            sightings: Mutex::default(),
             events: broadcast::channel(EVENT_CAPACITY).0,
             local: Client::builder()
                 .no_proxy()
@@ -53,6 +58,7 @@ impl Engine {
             remote: Client::builder().timeout(REQUEST_TIMEOUT).build()?,
         });
         engine.restart_all();
+        tokio::spawn(meet_forever(Arc::downgrade(&engine)));
         Ok(engine)
     }
 
@@ -226,6 +232,63 @@ impl Engine {
         });
     }
 
+    pub async fn meet(&self) -> Result<()> {
+        let (profile, secret) = {
+            let stored = self.stored.read().await;
+            (stored.profile.clone(), stored.secret()?)
+        };
+        if profile.coordinator().is_none() {
+            return Ok(());
+        }
+        let channels: Vec<(String, Channel, Option<SocketAddr>)> = {
+            let tunnels = self.tunnels.lock().await;
+            tunnels
+                .iter()
+                .filter_map(|(key, tunnel)| {
+                    let channel = Channel::between(&secret, key).ok()?;
+                    Some((key.clone(), channel, *tunnel.mapped().borrow()))
+                })
+                .collect()
+        };
+        let now = chrono::Utc::now().timestamp_millis() as u64;
+        let publish = channels
+            .iter()
+            .filter_map(|(_, channel, mapped)| {
+                let blob = channel.seal(now, (*mapped)?).ok()?;
+                Some(Entry {
+                    id: channel.mine().to_string(),
+                    blob,
+                })
+            })
+            .collect();
+        let fetch = channels
+            .iter()
+            .map(|(_, channel, _)| channel.theirs().to_string())
+            .collect();
+        let found = coordinator::rendezvous(&self.remote, &profile, &Exchange { publish, fetch })
+            .await?
+            .found;
+        for (peer_key, channel, _) in &channels {
+            let Some((counter, address)) = found
+                .iter()
+                .find(|entry| entry.id == channel.theirs())
+                .and_then(|entry| channel.open(&entry.blob))
+            else {
+                continue;
+            };
+            let mut sightings = self.sightings.lock().await;
+            if sightings.get(peer_key).is_some_and(|last| *last >= counter) {
+                continue;
+            }
+            sightings.insert(peer_key.clone(), counter);
+            drop(sightings);
+            if let Some(tunnel) = self.tunnels.lock().await.get(peer_key) {
+                tunnel.probe(address).await;
+            }
+        }
+        Ok(())
+    }
+
     async fn start_all(&self) {
         let peers = match db::peers(&self.db).await {
             Ok(peers) => peers,
@@ -283,5 +346,19 @@ impl Engine {
         }
         tunnels.insert(peer.public_key.clone(), tunnel);
         Ok(())
+    }
+}
+
+async fn meet_forever(engine: Weak<Engine>) {
+    let mut ticker = tokio::time::interval(MEETING_PERIOD);
+    ticker.tick().await;
+    loop {
+        ticker.tick().await;
+        let Some(engine) = engine.upgrade() else {
+            return;
+        };
+        if let Err(error) = engine.meet().await {
+            log::debug!("rendezvous failed: {error}");
+        }
     }
 }

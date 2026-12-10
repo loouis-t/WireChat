@@ -8,6 +8,7 @@ mod error;
 mod inbox;
 mod invite;
 mod profile;
+mod rendezvous;
 mod tunnel;
 
 pub use db::Message;

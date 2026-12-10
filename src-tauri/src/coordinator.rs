@@ -6,6 +6,8 @@ use serde::Deserialize;
 use tokio::net::lookup_host;
 use tokio::time::timeout;
 
+use wirechat_server::rendezvous::{Exchange, Found};
+
 use crate::error::{Error, Result};
 use crate::profile::Profile;
 
@@ -60,4 +62,14 @@ pub async fn my_address(client: &Client, profile: &Profile) -> Result<String> {
         .json()
         .await?;
     Ok(seen.ip)
+}
+
+pub async fn rendezvous(client: &Client, profile: &Profile, exchange: &Exchange) -> Result<Found> {
+    Ok(request(client, profile, Method::POST, "/rendezvous")?
+        .json(exchange)
+        .send()
+        .await?
+        .error_for_status()?
+        .json()
+        .await?)
 }

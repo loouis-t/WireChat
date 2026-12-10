@@ -18,12 +18,14 @@
 
 ---
 
+> **Honest disclaimer.** WireChat is a wildly overkill and objectively inefficient way to send "hey, you there?" to a friend. To deliver a handful of words it brings up a dedicated WireGuard tunnel per contact, runs a whole userspace TCP/IP stack, punches holes through NATs and keeps a tiny STUN server alive. Signal, Matrix or a text message would get there faster, with less ceremony and with far fewer ways to fail. It exists because it is fun to build, so use it for the pleasure of it and not because it makes sense.
+
 ## Features
 
 - **End-to-end encrypted by construction**: each contact is a dedicated WireGuard peer. Messages never leave the tunnel, and the sender of a message is the contact whose tunnel carried it, never a field inside the message.
 - **Userland WireGuard**: [boringtun](https://github.com/cloudflare/boringtun) and a userspace TCP/IP stack ([onetun](https://github.com/aramperes/onetun), forked). Nothing to install, nothing to configure on the system.
 - **Zero configuration**: a random WireGuard address and a key pair are generated on first launch; your public address is detected for you.
-- **Works behind most home routers**: STUN-based hole punching with a tiny self-hostable server, and tunnels that follow a contact whose address changes.
+- **Works behind most home routers**: STUN-based hole punching with a tiny self-hostable server, and tunnels that follow a contact whose address changes, even when you both moved.
 - **Reliable delivery**: messages are queued per contact, sent in order, retried with backoff and deduplicated on the receiving side. Nothing is lost if the contact is offline.
 - **Pairing by QR code, file or text**: a WireGuard `[Peer]` configuration is the only thing two people exchange.
 - **Native and light**: [Tauri 2](https://tauri.app) (Rust) with a [Nuxt 4](https://nuxt.com) + [Nuxt UI](https://ui.nuxt.com) front, light and dark themes, French interface.
@@ -67,7 +69,7 @@ A configuration is single use. It carries a UDP port reserved for one contact, s
 | --- | --- |
 | Confidentiality and integrity | WireGuard (Noise IK, ChaCha20-Poly1305). Only a contact holding the key you imported can talk to you. |
 | Authentication of the sender | Implicit: the tunnel's peer key. Messages carry no identity of their own. |
-| What the coordination server sees | The IP and port of anyone querying it, and nothing else. It never sees a message, a key or a contact list. |
+| What the coordination server sees | The IP and port of anyone querying it, and nothing else. It never sees a message, a key or a contact list; rendezvous records are opaque to it. |
 | Metadata | Contacts see your public address; there is no relay hiding it. |
 | Webview | A strict Content Security Policy, and every IPC command lives in the Rust process. |
 
@@ -75,12 +77,13 @@ This is a student project, not an audited secure messenger: treat it accordingly
 
 ## NAT traversal and the coordination server
 
-Two contacts behind home routers cannot normally reach each other without opening ports. `server/` is a small, stateless, optional service that makes it work in most cases:
+Two contacts behind home routers cannot normally reach each other without opening ports. `server/` is a small, optional service that makes it work in most cases. It keeps nothing on disk and nothing that identifies anyone:
 
 - **STUN (UDP 49369)** tells a client the public `ip:port` its packets come from. Each tunnel asks from its own WireGuard socket, so the address it learns is the one the NAT gave to that very socket. That address goes into the configuration you share, and the tunnel refreshes it every 20 seconds, which also keeps the NAT mapping alive. Both contacts then send to each other at the same time, which opens the way through most cone NATs.
+- **Rendezvous (`POST /rendezvous`)** lets a contact learn your new address when you change network (Wi-Fi, tethering, a router reboot). Every 20 seconds your app publishes the address STUN reported for each tunnel and fetches the ones your contacts published, in one batched request. Each record is encrypted and authenticated (ChaCha20-Poly1305) with a key derived from the X25519 secret you share with that contact, and stored under an identifier derived from the same secret, so the server cannot read it, nobody else can forge or even locate it, and it is forgotten after 5 minutes. On receiving a fresh record, the tunnel sends an authenticated probe to the announced address; the tunnel only moves to it once the contact answers from there.
 - **HTTP (TCP 49369)**: `GET /whoami` returns the caller's public IP (fallback when STUN is unreachable). If `WG_INTERFACE` is set, `POST /get_endpoint` answers "which endpoint does this public key have right now?" from `wg show`; that needs `wg` and the interface, so run the binary on the WireGuard host rather than in the container (it refuses to start otherwise).
 
-Abuse protection needs no shared secret: each caller (an IPv6 /64 counts as one) is limited to 60 requests a minute, bodies are capped at 1 KB, and a request coming from a private or loopback address (a reverse proxy) is attributed to the last `X-Forwarded-For` hop.
+Abuse protection needs no shared secret: each caller (an IPv6 /64 counts as one) is limited to 60 requests a minute, bodies are capped at 1 KB (96 KB for the rendezvous batch), and a request coming from a private or loopback address (a reverse proxy) is attributed to the last `X-Forwarded-For` hop.
 
 | Variable | Default | |
 | --- | --- | --- |
@@ -117,14 +120,14 @@ cargo clippy --workspace --all-targets -- -D warnings
 bun run --cwd front typecheck
 ```
 
-The test suite includes end-to-end tests where two engines exchange messages through real WireGuard tunnels over the loopback interface (IPv4, IPv6 and mixed), covering queueing, retries, endpoint changes, address roaming, reply invitations, STUN-advertised addresses and deduplication, plus unit tests for the invitation format, the STUN codec (against RFC 5769) and the server.
+The test suite includes end-to-end tests where two engines exchange messages through real WireGuard tunnels over the loopback interface (IPv4, IPv6 and mixed), covering queueing, retries, endpoint changes, address roaming, rendezvous after a network change, reply invitations, STUN-advertised addresses and deduplication, plus unit tests for the invitation format, the STUN codec (against RFC 5769) and the server.
 
 ### Project layout
 
 ```
 front/       Nuxt app: pages, components, a composable talking to Tauri
 src-tauri/   Rust app: engine, tunnels, courier, inbox, database, Tauri commands, e2e tests
-server/      Coordination server: STUN, /whoami, rate limiting; Dockerfile
+server/      Coordination server: STUN, /whoami, rendezvous, rate limiting; Dockerfile
 .github/     CI and release workflows
 ```
 

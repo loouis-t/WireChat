@@ -341,3 +341,64 @@ async fn a_contact_with_a_stale_address_is_found_again_when_it_answers() {
     b.send(&key_a, "pong").await.unwrap();
     assert_eq!(incoming(&mut events_a).await.content, "pong");
 }
+
+async fn rendezvous_server() -> String {
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!("http://{}", listener.local_addr().unwrap());
+    let app = wirechat_server::rendezvous::routes::<()>(Arc::default());
+    tokio::spawn(async move { axum::serve(listener, app).await });
+    url
+}
+
+async fn using_coordination(engine: &Arc<Engine>, coordinator: &str, stun: &str) {
+    let mut profile = engine.profile().await.unwrap().profile;
+    profile.coordinator_url = coordinator.into();
+    profile.stun_server = stun.into();
+    engine.update_profile(profile).await.unwrap();
+}
+
+#[tokio::test]
+async fn contacts_who_both_lost_each_others_address_meet_again_through_the_rendezvous() {
+    let a = node("10.8.0.1", 45510, "127.0.0.1").await;
+    let b = node("10.8.0.2", 45610, "127.0.0.1").await;
+    let (coordinator, stun) = (rendezvous_server().await, stun_shifting_ports_by(0).await);
+    using_coordination(&a, &coordinator, &stun).await;
+    using_coordination(&b, &coordinator, &stun).await;
+
+    let (invite_of_a, invite_of_b) = (invite_of(&a, None).await, invite_of(&b, None).await);
+    let key_b = invite_of_b.public_key.clone();
+    a.add_peer(Invite {
+        endpoint: "127.0.0.1:45999".into(),
+        ..invite_of_b
+    })
+    .await
+    .unwrap();
+    b.add_peer(Invite {
+        endpoint: "127.0.0.1:45998".into(),
+        ..invite_of_a
+    })
+    .await
+    .unwrap();
+    let mut events_b = b.subscribe();
+    a.send(&key_b, "found you").await.unwrap();
+
+    assert!(
+        timeout(Duration::from_secs(4), incoming(&mut events_b))
+            .await
+            .is_err(),
+        "the message must not get through without the rendezvous"
+    );
+
+    let meetings = async {
+        loop {
+            a.meet().await.unwrap();
+            b.meet().await.unwrap();
+            tokio::time::sleep(Duration::from_millis(500)).await;
+        }
+    };
+    let received = tokio::select! {
+        message = incoming(&mut events_b) => message,
+        () = meetings => unreachable!(),
+    };
+    assert_eq!(received.content, "found you");
+}

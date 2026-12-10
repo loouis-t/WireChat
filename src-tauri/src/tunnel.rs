@@ -91,6 +91,12 @@ impl Tunnel {
         self.wireguard.mapped()
     }
 
+    pub async fn probe(&self, address: SocketAddr) {
+        if let Err(error) = self.wireguard.probe(address).await {
+            log::debug!("probe of {address} failed: {error}");
+        }
+    }
+
     pub fn send(&self, message: Message) {
         let _ = self.outbox.send(message);
     }
