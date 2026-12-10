@@ -58,6 +58,12 @@ jobs:
       - run: bun install --frozen-lockfile
         working-directory: wirechat
 
+      - name: Set the app version from the tag
+        working-directory: wirechat/src-tauri
+        run: |
+          jq --arg version "${GITHUB_REF_NAME#v}" '.version = $version' tauri.conf.json > tauri.conf.tmp
+          mv tauri.conf.tmp tauri.conf.json
+
       - uses: tauri-apps/tauri-action@v1
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
